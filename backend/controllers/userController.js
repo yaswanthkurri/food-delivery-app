@@ -2,10 +2,69 @@ import userModel from "../models/userModel.js";
 import jwt from "jsonwebtoken"
 import bcrypt from "bcrypt"
 import validator from "validator"
+import { OAuth2Client } from "google-auth-library";
 // Validate the input (validator).
 // Hash the password before storing it (bcrypt).
 // Store/Retrieve user data from MongoDB (userModel).
 // Authenticate users with tokens (jwt).
+
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+
+const googleLogin = async (req, res) => {
+    const { credential } = req.body;
+
+    if (!credential) {
+        return res.status(400).json({
+            success: false,
+            message: "Google credential is required"
+        });
+    }
+
+    try {
+        const ticket = await googleClient.verifyIdToken({
+            idToken: credential,
+            audience: process.env.GOOGLE_CLIENT_ID
+        });
+
+        const payload = ticket.getPayload();
+
+        if (!payload?.sub || !payload.email || payload.email_verified !== true) {
+            return res.status(401).json({
+                success: false,
+                message: "Google account email is not verified"
+            });
+        }
+
+        let user = await userModel.findOne({ googleId: payload.sub });
+
+        if (!user) {
+            user = await userModel.findOne({ email: payload.email });
+
+            if (user) {
+                // Link this verified Google account to the existing email account.
+                user.googleId = payload.sub;
+                await user.save();
+            } else {
+                user = await userModel.create({
+                    name: payload.name || payload.email,
+                    email: payload.email,
+                    googleId: payload.sub
+                });
+            }
+        }
+
+        return res.json({
+            success: true,
+            token: createToken(user._id)
+        });
+    } catch (error) {
+        console.error("Google sign-in failed:", error.message);
+        return res.status(401).json({
+            success: false,
+            message: "Google sign-in verification failed"
+        });
+    }
+};
 
 //login user
 const loginUser=async(req,res)=>{
@@ -66,4 +125,4 @@ res.json({success:true,token});
     }
     
 }
-export { loginUser, registerUser };
+export { loginUser, registerUser,googleLogin };

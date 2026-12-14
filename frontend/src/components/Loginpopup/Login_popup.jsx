@@ -3,7 +3,9 @@ import cross_icon from '../../assets/cross_icon.png'
 import './Login_popup.css'
 import { StoreContext } from '../../context/StoreContext.jsx';
 import axios from 'axios';
+import { GoogleLogin } from '@react-oauth/google';
 const Login_popup = ({setshowlogin}) => {
+
   const[currstate,setcurrstate]=useState("Login");
    const {url,token,settoken}=useContext(StoreContext);
   const[data,setData]=useState({
@@ -17,6 +19,24 @@ const Login_popup = ({setshowlogin}) => {
     const value=event.target.value;
     setData(data=>({... data,[name]:value}));
   }
+    const onGoogleSuccess = async (credentialResponse) => {
+  try {
+    const response = await axios.post(`${url}/api/user/google`, {
+      credential: credentialResponse.credential
+    });
+
+    if (response.data.success) {
+      settoken(response.data.token);
+      localStorage.setItem("token", response.data.token);
+      setshowlogin(false);
+    } else {
+      alert(response.data.message || "Google sign-in failed");
+    }
+  } catch (error) {
+    console.error("Google sign-in request failed:", error);
+    alert("Google sign-in failed. Please try again.");
+  }
+};
   const onLogin= async(event)=>{
 event.preventDefault();//it avoids page reloading
 let newUrl=url;
@@ -55,6 +75,10 @@ else{
         <input type="password" name='password' onChange={onchangeHandler} value={data.password} placeholder='Password' required/>
       </div>
       <button type='submit'>{currstate==="Sign Up"?"Create account":"Login"}</button>
+      <GoogleLogin
+  onSuccess={onGoogleSuccess}
+  onError={() => alert("Google sign-in failed")}
+/>
       <div className="login-popup-condition">
         <input type="checkbox" required/>
         <p>By continuing, i agree to the terms of use & policy.</p>
@@ -63,6 +87,7 @@ else{
     </form>
     </div>
   )
+  
 }
 
 export default Login_popup;
